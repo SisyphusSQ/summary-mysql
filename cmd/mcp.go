@@ -1,0 +1,26 @@
+package cmd
+
+import (
+	"github.com/spf13/cobra"
+
+	mcpserver "github.com/SisyphusSQ/summary-mysql/internal/mcp"
+	l "github.com/SisyphusSQ/summary-mysql/pkg/log"
+	"github.com/SisyphusSQ/summary-mysql/vars"
+)
+
+var mcpCmd = &cobra.Command{
+	Use:   "mcp",
+	Short: "Start MCP server over stdio",
+	Long:  "Start an MCP stdio server with a sample hello tool.",
+	Annotations: map[string]string{
+		forceStderrAnnotationKey: "true",
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
+		l.Logger.Infof("starting mcp stdio server")
+		return mcpserver.Serve(vars.AppName, vars.AppVersion)
+	},
+}
+
+func initMCP() {
+	rootCmd.AddCommand(mcpCmd)
+}
