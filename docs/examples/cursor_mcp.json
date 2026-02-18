@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "summary-mysql": {
+      "command": "/absolute/path/to/bin/summary-mysql",
+      "args": ["mcp"]
+    }
+  }
+}

@@ -93,8 +93,8 @@ func shouldForceStderr(cmd *cobra.Command) bool {
 
 func initAll() {
 	initVersion()
-	initGreet()
 	initMCP()
+	initSummary()
 }
 
 func Execute() {

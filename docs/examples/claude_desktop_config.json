@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "summary-mysql": {
+      "command": "/absolute/path/to/bin/summary-mysql",
+      "args": ["mcp"],
+      "env": {}
+    },
+    "summary-mysql-with-config": {
+      "command": "/absolute/path/to/bin/summary-mysql",
+      "args": ["mcp", "--config", "/path/to/mcp.json"],
+      "env": {}
+    }
+  }
+}

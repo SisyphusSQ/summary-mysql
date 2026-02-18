@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "summary-mysql-sse": {
+      "url": "http://localhost:8080/mcp"
+    },
+    "summary-mysql-http": {
+      "url": "http://localhost:8080/mcp/stream"
+    }
+  }
+}
