@@ -15,7 +15,7 @@ go build -o bin/summary-mysql ./main.go
 ## 命令
 
 - `version`: 输出构建与版本信息
-- `summary`: 获取 MySQL 汇总报告（版本、变量、状态、数据库、插件、引擎、进程列表、用户、复制、binlog、InnoDB 状态、QPS/TPS）
+- `summary`: 获取 MySQL 汇总报告（版本、变量、状态、数据库、插件、引擎、进程列表、用户、复制、binlog、InnoDB 状态、QPS/TPS、Schema 统计、Table Cache、安全信息、关键技术检测）
 - `mcp`: 启动 MCP 服务器（支持 stdio、SSE、HTTP 传输）
 
 ## MCP 服务器
@@ -90,7 +90,12 @@ summary-mysql summary --no-snapshot
 4. **复制状态**: `SHOW MASTER STATUS`, `SHOW SLAVE STATUS`, `SHOW REPLICA STATUS`
 5. **Binlog**: `SHOW MASTER LOGS`, `SHOW BINARY LOGS`
 6. **InnoDB**: `SHOW ENGINE INNODB STATUS`
-7. **快照**（可选）: 连续两次 `SHOW GLOBAL STATUS` 查询，间隔 10 秒，用于计算 QPS/TPS
+7. **Schema 统计**: 查询 `information_schema` 获取表、视图、引擎、索引、列统计
+8. **Table Cache**: `table_open_cache` 和 `Open_tables` 状态
+9. **安全信息**: 查询 `mysql.user` 获取用户数和密码状态
+10. **关键技术检测**: 检测 FullText、空间类型、外键、分区、压缩、SSL 等
+11. **进程列表汇总**: 按 Command/User/Host/DB/State 聚合进程列表
+12. **快照**（可选）: 连续两次 `SHOW GLOBAL STATUS` 查询，间隔 10 秒，用于计算 QPS/TPS
 
 所有查询均为只读，使用 `information_schema` 或 `performance_schema`。
 

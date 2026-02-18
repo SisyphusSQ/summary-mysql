@@ -8,6 +8,7 @@ import (
 // MySQLInfo MySQL 采集信息汇总
 type MySQLInfo struct {
 	Timestamp time.Time `json:"timestamp"`
+	Timezone  string    `json:"timezone"`
 
 	// Basic Info
 	Version     string `json:"version"`
@@ -33,7 +34,8 @@ type MySQLInfo struct {
 	Engines []*EngineInfo `json:"engines,omitempty"`
 
 	// Process List
-	ProcessList []*ProcessInfo `json:"process_list,omitempty"`
+	ProcessList        []*ProcessInfo      `json:"process_list,omitempty"`
+	ProcesslistSummary *ProcesslistSummary `json:"processlist_summary,omitempty"`
 
 	// User Stats
 	UserStats []*UserStat `json:"user_stats,omitempty"`
@@ -55,6 +57,30 @@ type MySQLInfo struct {
 
 	// Query Cache (deprecated in 8.0)
 	QueryCache *QueryCacheInfo `json:"query_cache,omitempty"`
+
+	// Table Cache
+	TableCache *TableCacheInfo `json:"table_cache,omitempty"`
+
+	// MyISAM
+	MyISAM *MyISAMInfo `json:"myisam,omitempty"`
+
+	// Security
+	Security *SecurityInfo `json:"security,omitempty"`
+
+	// Schema Stats
+	SchemaStats       []SchemaStats      `json:"schema_stats,omitempty"`
+	EngineTableCounts []EngineTableCount `json:"engine_table_counts,omitempty"`
+	IndexTypeCounts   []IndexTypeCount   `json:"index_type_counts,omitempty"`
+	ColumnTypeCounts  []ColumnTypeCount  `json:"column_type_counts,omitempty"`
+
+	// Noteworthy Technologies
+	NoteworthyTech *NoteworthyTech `json:"noteworthy_tech,omitempty"`
+
+	// Status Counters (per day, per second, last 10 secs)
+	StatusCounters *StatusCounters `json:"status_counters,omitempty"`
+
+	// Config File
+	ConfigFile *ConfigFileInfo `json:"config_file,omitempty"`
 }
 
 // RunStats 运行统计 (从两次快照计算)
@@ -340,33 +366,153 @@ type ConnectionStats struct {
 
 // QueryCacheInfo 查询缓存信息 (MySQL 5.7 及之前)
 type QueryCacheInfo struct {
-	QueryCacheType        uint32 `json:"query_cache_type"`
-	QueryCacheSize        uint64 `json:"query_cache_size"`
-	QueryCacheLimit       uint64 `json:"query_cache_limit"`
-	QueryCacheMinResUnit  uint64 `json:"query_cache_min_res_unit"`
-	QueryCacheTotalBlocks uint64 `json:"query_cache_total_blocks"`
-	QueryCacheFreeBlocks  uint64 `json:"query_cache_free_blocks"`
-	QueryCacheUsedBlocks  uint64 `json:"query_cache_used_blocks"`
-	QueryCacheHits        uint64 `json:"query_cache_hits"`
-	QueryCacheInserts     uint64 `json:"query_cache_inserts"`
-	QueryCacheNotCached   uint64 `json:"query_cache_not_cached"`
-	QueryCachePrunes      uint64 `json:"query_cache_prunes"`
+	QueryCacheType        uint32  `json:"query_cache_type"`
+	QueryCacheSize        uint64  `json:"query_cache_size"`
+	QueryCacheLimit       uint64  `json:"query_cache_limit"`
+	QueryCacheMinResUnit  uint64  `json:"query_cache_min_res_unit"`
+	QueryCacheTotalBlocks uint64  `json:"query_cache_total_blocks"`
+	QueryCacheFreeBlocks  uint64  `json:"query_cache_free_blocks"`
+	QueryCacheUsedBlocks  uint64  `json:"query_cache_used_blocks"`
+	QueryCacheHits        uint64  `json:"query_cache_hits"`
+	QueryCacheInserts     uint64  `json:"query_cache_inserts"`
+	QueryCacheNotCached   uint64  `json:"query_cache_not_cached"`
+	QueryCachePrunes      uint64  `json:"query_cache_prunes"`
+	HitToInsertRatio      float64 `json:"hit_to_insert_ratio"`
+}
+
+// TableCacheInfo 表缓存信息
+type TableCacheInfo struct {
+	Size  uint64  `json:"size"`  // table_cache size
+	Usage float64 `json:"usage"` // percentage used
+}
+
+// MyISAMInfo MyISAM 存储引擎信息
+type MyISAMInfo struct {
+	KeyCacheSize uint64  `json:"key_cache_size"`
+	PctUsed      float64 `json:"pct_used"`      // percentage used
+	UnflushedPct float64 `json:"unflushed_pct"` // percentage unflushed
+}
+
+// SecurityInfo 安全信息
+type SecurityInfo struct {
+	TotalUsers          int  `json:"total_users"`
+	AnonymousUsers      int  `json:"anonymous_users"`
+	UsersWithoutPw      int  `json:"users_without_pw"`
+	OldPasswordUsers    int  `json:"old_password_users"`
+	OldPasswordsEnabled bool `json:"old_passwords_enabled"`
+}
+
+// SchemaStats 数据库对象统计
+type SchemaStats struct {
+	Database string `json:"database"`
+	Tables   int    `json:"tables"`
+	Views    int    `json:"views"`
+	SPs      int    `json:"stored_procedures"`
+	Trigs    int    `json:"triggers"`
+	Funcs    int    `json:"functions"`
+	FKs      int    `json:"foreign_keys"`
+	Partn    int    `json:"partitions"`
+}
+
+// EngineTableCount 按存储引擎统计表数量
+type EngineTableCount struct {
+	Engine string `json:"engine"`
+	Count  int    `json:"count"`
+}
+
+// IndexTypeCount 按索引类型统计
+type IndexTypeCount struct {
+	IndexType string `json:"index_type"` // BTREE, HASH, FULLTEXT, RTREE
+	Count     int    `json:"count"`
+}
+
+// ColumnTypeCount 按列类型统计
+type ColumnTypeCount struct {
+	ColumnType string `json:"column_type"` // char, varchar, int, text, etc.
+	Count      int    `json:"count"`
+}
+
+// NoteworthyTech 关键技术检测
+type NoteworthyTech struct {
+	FullTextIndexing       bool `json:"full_text_indexing"`
+	GeospatialTypes        bool `json:"geospatial_types"`
+	ForeignKeys            bool `json:"foreign_keys"`
+	Partitioning           bool `json:"partitioning"`
+	InnoDBCompression      bool `json:"innodb_compression"`
+	SSL                    bool `json:"ssl"`
+	ExplicitLockTables     bool `json:"explicit_lock_tables"`
+	DelayedInsert          bool `json:"delayed_insert"`
+	XATransactions         bool `json:"xa_transactions"`
+	NDBCluster             bool `json:"ndb_cluster"`
+	PreparedStatements     bool `json:"prepared_statements"`
+	PreparedStatementCount int  `json:"prepared_statement_count"`
+}
+
+// ProcesslistSummary 进程列表汇总
+type ProcesslistSummary struct {
+	ByCommand ProcesslistByGroup `json:"by_command"`
+	ByUser    ProcesslistByGroup `json:"by_user"`
+	ByHost    ProcesslistByGroup `json:"by_host"`
+	ByDB      ProcesslistByGroup `json:"by_db"`
+	ByState   ProcesslistByGroup `json:"by_state"`
+}
+
+// ProcesslistByGroup 按组统计进程列表
+type ProcesslistByGroup struct {
+	Groups []ProcesslistGroup `json:"groups"`
+}
+
+// ProcesslistGroup 进程组
+type ProcesslistGroup struct {
+	Key     string `json:"key"`      // Group key (command, user, host, etc.)
+	Count   int    `json:"count"`    // Total count
+	Working int    `json:"working"`  // Count not in Sleep
+	SumTime int    `json:"sum_time"` // Sum of Time column
+	MaxTime int    `json:"max_time"` // Max of Time column
+}
+
+// StatusCounters 状态计数器 (来自两次快照)
+type StatusCounters struct {
+	Variables []StatusCounter `json:"variables"`
+}
+
+// StatusCounter 单个状态计数器
+type StatusCounter struct {
+	Name       string  `json:"name"`
+	PerDay     float64 `json:"per_day"`
+	PerSecond  float64 `json:"per_second"`
+	Last10Secs float64 `json:"last_10_secs"`
+}
+
+// ConfigFileInfo 配置文件信息
+type ConfigFileInfo struct {
+	FilePath     string            `json:"file_path"`
+	HasMySQL     bool              `json:"has_mysql"`
+	MySQLConfig  map[string]string `json:"mysql_config"`
+	ClientConfig map[string]string `json:"client_config"`
 }
 
 // Config 采集配置
 type Config struct {
-	CollectVariables   bool `mapstructure:"variables"`
-	CollectStatus      bool `mapstructure:"status"`
-	CollectDatabases   bool `mapstructure:"databases"`
-	CollectPlugins     bool `mapstructure:"plugins"`
-	CollectEngines     bool `mapstructure:"engines"`
-	CollectProcessList bool `mapstructure:"process_list"`
-	CollectUsers       bool `mapstructure:"users"`
-	CollectReplication bool `mapstructure:"replication"`
-	CollectBinlog      bool `mapstructure:"binlog"`
-	CollectInnoDB      bool `mapstructure:"innodb"`
-	CollectNDB         bool `mapstructure:"ndb"`
-	Snapshot           bool `mapstructure:"snapshot"`
+	CollectVariables   bool   `mapstructure:"variables"`
+	CollectStatus      bool   `mapstructure:"status"`
+	CollectDatabases   bool   `mapstructure:"databases"`
+	CollectPlugins     bool   `mapstructure:"plugins"`
+	CollectEngines     bool   `mapstructure:"engines"`
+	CollectProcessList bool   `mapstructure:"process_list"`
+	CollectUsers       bool   `mapstructure:"users"`
+	CollectReplication bool   `mapstructure:"replication"`
+	CollectBinlog      bool   `mapstructure:"binlog"`
+	CollectInnoDB      bool   `mapstructure:"innodb"`
+	CollectNDB         bool   `mapstructure:"ndb"`
+	Snapshot           bool   `mapstructure:"snapshot"`
+	CollectSchema      bool   `mapstructure:"schema"`
+	CollectSecurity    bool   `mapstructure:"security"`
+	CollectTableCache  bool   `mapstructure:"table_cache"`
+	CollectMyISAM      bool   `mapstructure:"myisam"`
+	CollectConfigFile  bool   `mapstructure:"config_file"`
+	AllDatabases       bool   `mapstructure:"all_databases"`
+	Databases          string `mapstructure:"databases_filter"`
 }
 
 // DefaultConfig 默认采集配置
@@ -384,6 +530,11 @@ func DefaultConfig() *Config {
 		CollectInnoDB:      true,
 		CollectNDB:         true,
 		Snapshot:           true,
+		CollectSchema:      true,
+		CollectSecurity:    true,
+		CollectTableCache:  true,
+		CollectMyISAM:      true,
+		CollectConfigFile:  true,
 	}
 }
 

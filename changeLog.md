@@ -1,3 +1,20 @@
+## v0.2.0(20260218)
+#### feature:
+1. 新增 Schema 统计功能：数据库表/视图数量、按存储引擎统计表数量、按索引类型统计（BTREE/HASH/FULLTEXT）、按列类型统计
+2. 新增 Table Cache 信息采集：表缓存大小及使用率
+3. 新增 MyISAM Key Cache 信息采集：缓存大小、使用率、未刷新比例
+4. 新增 Security 安全信息采集：用户总数、匿名用户数、无密码用户数、旧密码用户数、old_passwords 开关状态
+5. 新增 Noteworthy Technologies 检测：FullText 索引、空间数据类型、外键、分区、InnoDB 压缩、SSL、XA 事务、NDB Cluster、Prepared Statements
+6. 新增 Processlist Summary 聚合统计：按 Command/User/Host/DB/State 分组统计进程列表
+7. 新增 Status Counters 状态计数器：支持按天/按秒/最近10秒的增量计算
+8. 新增 Config File 配置文件信息结构（预留）
+9. MCP 工具新增 MySQLInfo 完整数据结构支持
+
+#### test:
+1. 新增 TableCacheInfo、MyISAMInfo、SecurityInfo、SchemaStats、NoteworthyTech 等结构体测试
+2. 新增 ProcesslistSummary、StatusCounters、EngineTableCount、IndexTypeCount、ColumnTypeCount 测试
+3. 新增 Config 新字段测试和 MySQLInfo 完整结构测试
+
 ## v0.1.0(20260218)
 #### feature:
 1. 新增基于 Cobra 的 CLI 基础结构，包含 `version`、`mcp`、`summary` 三个子命令，便于快速开展命令行开发。

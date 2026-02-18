@@ -514,3 +514,357 @@ func (db *DB) SelectFromUser(ctx context.Context) ([]*UserStat, error) {
 
 	return users, rows.Err()
 }
+
+// GetSchemaStats 获取数据库对象统计
+func (db *DB) GetSchemaStats(ctx context.Context, dbName string) ([]SchemaStats, error) {
+	query := `
+		SELECT 
+			TABLE_SCHEMA as db_name,
+			COUNT(*) as tables
+		FROM information_schema.TABLES 
+		WHERE TABLE_SCHEMA = ?
+		GROUP BY TABLE_SCHEMA
+	`
+	rows, err := db.Query(ctx, query, dbName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []SchemaStats
+	for rows.Next() {
+		var s SchemaStats
+		if err := rows.Scan(&s.Database, &s.Tables); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, rows.Err()
+}
+
+// GetAllSchemaStats 获取所有数据库对象统计
+func (db *DB) GetAllSchemaStats(ctx context.Context) ([]SchemaStats, error) {
+	query := `
+		SELECT 
+			TABLE_SCHEMA as db_name,
+			COUNT(*) as tables
+		FROM information_schema.TABLES 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		GROUP BY TABLE_SCHEMA
+	`
+	rows, err := db.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var stats []SchemaStats
+	for rows.Next() {
+		var s SchemaStats
+		if err := rows.Scan(&s.Database, &s.Tables); err != nil {
+			return nil, err
+		}
+		stats = append(stats, s)
+	}
+	return stats, rows.Err()
+}
+
+// GetViewCount 获取视图数量
+func (db *DB) GetViewCount(ctx context.Context, dbName string) (int, error) {
+	var count int
+	err := db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.VIEWS WHERE TABLE_SCHEMA = ?
+	`, dbName).Scan(&count)
+	return count, err
+}
+
+// GetAllViewCounts 获取所有数据库视图数量
+func (db *DB) GetAllViewCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := db.Query(ctx, `
+		SELECT TABLE_SCHEMA, COUNT(*) FROM information_schema.VIEWS 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		GROUP BY TABLE_SCHEMA
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := make(map[string]int)
+	for rows.Next() {
+		var dbName string
+		var count int
+		if err := rows.Scan(&dbName, &count); err != nil {
+			return nil, err
+		}
+		result[dbName] = count
+	}
+	return result, rows.Err()
+}
+
+// GetEngineTableCounts 获取按存储引擎统计的表数量
+func (db *DB) GetEngineTableCounts(ctx context.Context) ([]EngineTableCount, error) {
+	rows, err := db.Query(ctx, `
+		SELECT ENGINE, COUNT(*) as count
+		FROM information_schema.TABLES 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		AND ENGINE IS NOT NULL
+		GROUP BY ENGINE
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var counts []EngineTableCount
+	for rows.Next() {
+		var c EngineTableCount
+		if err := rows.Scan(&c.Engine, &c.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, c)
+	}
+	return counts, rows.Err()
+}
+
+// GetIndexTypeCounts 获取按索引类型统计的数量
+func (db *DB) GetIndexTypeCounts(ctx context.Context) ([]IndexTypeCount, error) {
+	rows, err := db.Query(ctx, `
+		SELECT INDEX_TYPE, COUNT(*) as count
+		FROM information_schema.STATISTICS 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		GROUP BY INDEX_TYPE
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var counts []IndexTypeCount
+	for rows.Next() {
+		var c IndexTypeCount
+		if err := rows.Scan(&c.IndexType, &c.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, c)
+	}
+	return counts, rows.Err()
+}
+
+// GetColumnTypeCounts 获取按列类型统计的数量
+func (db *DB) GetColumnTypeCounts(ctx context.Context) ([]ColumnTypeCount, error) {
+	rows, err := db.Query(ctx, `
+		SELECT 
+			CASE 
+				WHEN DATA_TYPE IN ('varchar', 'char') THEN 'char'
+				WHEN DATA_TYPE IN ('tinyint', 'smallint', 'mediumint', 'int', 'bigint') THEN 'int'
+				WHEN DATA_TYPE IN ('float', 'double', 'decimal') THEN 'numeric'
+				WHEN DATA_TYPE = 'text' THEN 'text'
+				WHEN DATA_TYPE = 'datetime' THEN 'datetime'
+				WHEN DATA_TYPE = 'timestamp' THEN 'timestamp'
+				WHEN DATA_TYPE = 'date' THEN 'date'
+				WHEN DATA_TYPE = 'time' THEN 'time'
+				WHEN DATA_TYPE = 'year' THEN 'year'
+				WHEN DATA_TYPE = 'blob' THEN 'blob'
+				ELSE DATA_TYPE
+			END as col_type,
+			COUNT(*) as count
+		FROM information_schema.COLUMNS 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		GROUP BY col_type
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var counts []ColumnTypeCount
+	for rows.Next() {
+		var c ColumnTypeCount
+		if err := rows.Scan(&c.ColumnType, &c.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, c)
+	}
+	return counts, rows.Err()
+}
+
+// GetSecurityInfo 获取安全信息
+func (db *DB) GetSecurityInfo(ctx context.Context) (*SecurityInfo, error) {
+	info := &SecurityInfo{}
+
+	var totalUsers, anonUsers, usersWithoutPw, oldPwUsers int
+	err := db.QueryRow(ctx, `
+		SELECT 
+			COUNT(*) as total,
+			SUM(CASE WHEN User = '' THEN 1 ELSE 0 END) as anon,
+			SUM(CASE WHEN password = '' OR password IS NULL THEN 1 ELSE 0 END) as no_pw,
+			SUM(CASE WHEN plugin = 'mysql_old_password' THEN 1 ELSE 0 END) as old_pw
+		FROM mysql.user
+	`).Scan(&totalUsers, &anonUsers, &usersWithoutPw, &oldPwUsers)
+	if err != nil {
+		return nil, err
+	}
+
+	info.TotalUsers = totalUsers
+	info.AnonymousUsers = anonUsers
+	info.UsersWithoutPw = usersWithoutPw
+	info.OldPasswordUsers = oldPwUsers
+
+	var oldPwEnabled string
+	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'old_passwords'").Scan(&oldPwEnabled, &oldPwEnabled)
+	if err == nil {
+		info.OldPasswordsEnabled = oldPwEnabled == "ON"
+	}
+
+	return info, nil
+}
+
+// GetTableCacheInfo 获取表缓存信息
+func (db *DB) GetTableCacheInfo(ctx context.Context) (*TableCacheInfo, error) {
+	info := &TableCacheInfo{}
+
+	var tableCacheSize uint64 = 0
+	err := db.QueryRow(ctx, "SHOW VARIABLES LIKE 'table_open_cache'").Scan(&tableCacheSize, &tableCacheSize)
+	if err == nil {
+		info.Size = tableCacheSize
+	}
+
+	// Get table cache usage from status
+	var openTables uint64 = 0
+	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Open_tables'").Scan(&openTables, &openTables)
+	if err == nil && info.Size > 0 {
+		info.Usage = float64(openTables) / float64(info.Size) * 100
+	}
+
+	return info, nil
+}
+
+// GetMyISAMInfo 获取 MyISAM 引擎信息
+func (db *DB) GetMyISAMInfo(ctx context.Context) (*MyISAMInfo, error) {
+	info := &MyISAMInfo{}
+
+	var keyCacheSize uint64 = 0
+	err := db.QueryRow(ctx, "SHOW VARIABLES LIKE 'key_buffer_size'").Scan(&keyCacheSize, &keyCacheSize)
+	if err == nil {
+		info.KeyCacheSize = keyCacheSize
+	}
+
+	// Get key cache usage
+	var keyBlocksUnused uint64 = 0
+	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_unused'").Scan(&keyBlocksUnused, &keyBlocksUnused)
+	if err == nil && keyCacheSize > 0 {
+		// Estimate usage percentage (rough approximation)
+		var keyBlocksUsed uint64 = 0
+		db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_used'").Scan(&keyBlocksUsed, &keyBlocksUsed)
+		if keyBlocksUsed > 0 {
+			info.PctUsed = float64(keyBlocksUsed) / float64(keyBlocksUsed+keyBlocksUnused) * 100
+		}
+	}
+
+	// Get unflushed blocks
+	var keyBlocksNotFlushed uint64 = 0
+	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_not_flushed'").Scan(&keyBlocksNotFlushed, &keyBlocksNotFlushed)
+	if err == nil && keyCacheSize > 0 && keyBlocksUnused+keyBlocksNotFlushed > 0 {
+		info.UnflushedPct = float64(keyBlocksNotFlushed) / float64(keyBlocksUnused+keyBlocksNotFlushed) * 100
+	}
+
+	return info, nil
+}
+
+// GetNoteworthyTech 获取关键技术检测
+func (db *DB) GetNoteworthyTech(ctx context.Context) (*NoteworthyTech, error) {
+	tech := &NoteworthyTech{}
+
+	// Check for Full Text Indexes
+	var ftCount int
+	err := db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.STATISTICS 
+		WHERE INDEX_TYPE = 'FULLTEXT'
+		AND TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+	`).Scan(&ftCount)
+	if err == nil {
+		tech.FullTextIndexing = ftCount > 0
+	}
+
+	// Check for Geospatial types
+	var geoCount int
+	err = db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.COLUMNS 
+		WHERE DATA_TYPE = 'geometry' OR DATA_TYPE LIKE '%point%' OR DATA_TYPE LIKE '%polygon%'
+		AND TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+	`).Scan(&geoCount)
+	if err == nil {
+		tech.GeospatialTypes = geoCount > 0
+	}
+
+	// Check for Foreign Keys
+	var fkCount int
+	err = db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS 
+		WHERE CONSTRAINT_TYPE = 'FOREIGN KEY'
+		AND TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+	`).Scan(&fkCount)
+	if err == nil {
+		tech.ForeignKeys = fkCount > 0
+	}
+
+	// Check for Partitioning
+	var partCount int
+	err = db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.PARTITIONS 
+		WHERE TABLE_SCHEMA NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+		AND PARTITION_NAME IS NOT NULL
+	`).Scan(&partCount)
+	if err == nil {
+		tech.Partitioning = partCount > 0
+	}
+
+	// Check for InnoDB Compression
+	var compCount int
+	err = db.QueryRow(ctx, `
+		SELECT COUNT(*) FROM information_schema.INNODB_TABLESPACES 
+		WHERE ROW_FORMAT = 'Compressed' OR ROW_FORMAT = 'Dynamic'
+	`).Scan(&compCount)
+	if err == nil {
+		tech.InnoDBCompression = compCount > 0
+	}
+
+	// Check SSL
+	var haveSSL, haveSSLVal string
+	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'have_ssl'").Scan(&haveSSL, &haveSSLVal)
+	if err == nil {
+		tech.SSL = haveSSLVal == "YES"
+	}
+
+	// Check Delayed Insert
+	var delayInsert string
+	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'delayed_insert_limit'").Scan(&delayInsert, &delayInsert)
+	if err == nil {
+		tech.DelayedInsert = delayInsert != ""
+	}
+
+	// Check XA Support
+	var xaVar string
+	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'innodb_support_xa'").Scan(&xaVar, &xaVar)
+	if err == nil {
+		tech.XATransactions = xaVar == "ON"
+	}
+
+	// Check NDB Cluster
+	var ndbVar string
+	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'ndb_cluster_connection_pool'").Scan(&ndbVar, &ndbVar)
+	if err == nil {
+		tech.NDBCluster = ndbVar != ""
+	}
+
+	// Check Prepared Statements
+	var prepStmtCount int
+	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Prepared_statements_count'").Scan(&prepStmtCount, &prepStmtCount)
+	if err == nil {
+		tech.PreparedStatements = prepStmtCount > 0
+		tech.PreparedStatementCount = prepStmtCount
+	}
+
+	return tech, nil
+}

@@ -64,6 +64,193 @@ func (c *MySQLCollector) Name() string {
 	return "mysql"
 }
 
+func (c *MySQLCollector) collectTableCache(ctx context.Context, info *MySQLInfo) error {
+	cache, err := c.db.GetTableCacheInfo(ctx)
+	if err != nil {
+		return err
+	}
+	info.TableCache = cache
+	return nil
+}
+
+func (c *MySQLCollector) collectMyISAM(ctx context.Context, info *MySQLInfo) error {
+	myisam, err := c.db.GetMyISAMInfo(ctx)
+	if err != nil {
+		return err
+	}
+	info.MyISAM = myisam
+	return nil
+}
+
+func (c *MySQLCollector) collectSecurity(ctx context.Context, info *MySQLInfo) error {
+	security, err := c.db.GetSecurityInfo(ctx)
+	if err != nil {
+		return err
+	}
+	info.Security = security
+	return nil
+}
+
+func (c *MySQLCollector) collectSchema(ctx context.Context, info *MySQLInfo) error {
+	stats, err := c.db.GetAllSchemaStats(ctx)
+	if err != nil {
+		return err
+	}
+
+	viewCounts, err := c.db.GetAllViewCounts(ctx)
+	if err != nil {
+		return err
+	}
+
+	for i := range stats {
+		if v, ok := viewCounts[stats[i].Database]; ok {
+			stats[i].Views = v
+		}
+	}
+
+	info.SchemaStats = stats
+	return nil
+}
+
+func (c *MySQLCollector) collectEngineTableCounts(ctx context.Context, info *MySQLInfo) error {
+	counts, err := c.db.GetEngineTableCounts(ctx)
+	if err != nil {
+		return err
+	}
+	info.EngineTableCounts = counts
+	return nil
+}
+
+func (c *MySQLCollector) collectIndexTypeCounts(ctx context.Context, info *MySQLInfo) error {
+	counts, err := c.db.GetIndexTypeCounts(ctx)
+	if err != nil {
+		return err
+	}
+	info.IndexTypeCounts = counts
+	return nil
+}
+
+func (c *MySQLCollector) collectColumnTypeCounts(ctx context.Context, info *MySQLInfo) error {
+	counts, err := c.db.GetColumnTypeCounts(ctx)
+	if err != nil {
+		return err
+	}
+	info.ColumnTypeCounts = counts
+	return nil
+}
+
+func (c *MySQLCollector) collectNoteworthyTech(ctx context.Context, info *MySQLInfo) error {
+	tech, err := c.db.GetNoteworthyTech(ctx)
+	if err != nil {
+		return err
+	}
+	info.NoteworthyTech = tech
+	return nil
+}
+
+func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *MySQLInfo) error {
+	if len(info.ProcessList) == 0 {
+		return nil
+	}
+
+	summary := &ProcesslistSummary{
+		ByCommand: ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+		ByUser:    ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+		ByHost:    ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+		ByDB:      ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+		ByState:   ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+	}
+
+	commandMap := make(map[string]*ProcesslistGroup)
+	userMap := make(map[string]*ProcesslistGroup)
+	hostMap := make(map[string]*ProcesslistGroup)
+	dbMap := make(map[string]*ProcesslistGroup)
+	stateMap := make(map[string]*ProcesslistGroup)
+
+	for _, p := range info.ProcessList {
+		if commandMap[p.Command] == nil {
+			g := ProcesslistGroup{Key: p.Command}
+			commandMap[p.Command] = &g
+			summary.ByCommand.Groups = append(summary.ByCommand.Groups, *commandMap[p.Command])
+		}
+		commandMap[p.Command].Count++
+		if p.Command != "Sleep" {
+			commandMap[p.Command].Working++
+			commandMap[p.Command].SumTime += p.Time
+			if p.Time > commandMap[p.Command].MaxTime {
+				commandMap[p.Command].MaxTime = p.Time
+			}
+		}
+
+		if userMap[p.User] == nil {
+			g := ProcesslistGroup{Key: p.User}
+			userMap[p.User] = &g
+			summary.ByUser.Groups = append(summary.ByUser.Groups, *userMap[p.User])
+		}
+		userMap[p.User].Count++
+		if p.Command != "Sleep" {
+			userMap[p.User].Working++
+			userMap[p.User].SumTime += p.Time
+			if p.Time > userMap[p.User].MaxTime {
+				userMap[p.User].MaxTime = p.Time
+			}
+		}
+
+		if hostMap[p.Host] == nil {
+			g := ProcesslistGroup{Key: p.Host}
+			hostMap[p.Host] = &g
+			summary.ByHost.Groups = append(summary.ByHost.Groups, *hostMap[p.Host])
+		}
+		hostMap[p.Host].Count++
+		if p.Command != "Sleep" {
+			hostMap[p.Host].Working++
+			hostMap[p.Host].SumTime += p.Time
+			if p.Time > hostMap[p.Host].MaxTime {
+				hostMap[p.Host].MaxTime = p.Time
+			}
+		}
+
+		dbKey := p.DB
+		if dbKey == "" {
+			dbKey = "NULL"
+		}
+		if dbMap[dbKey] == nil {
+			g := ProcesslistGroup{Key: dbKey}
+			dbMap[dbKey] = &g
+			summary.ByDB.Groups = append(summary.ByDB.Groups, *dbMap[dbKey])
+		}
+		dbMap[dbKey].Count++
+		if p.Command != "Sleep" {
+			dbMap[dbKey].Working++
+			dbMap[dbKey].SumTime += p.Time
+			if p.Time > dbMap[dbKey].MaxTime {
+				dbMap[dbKey].MaxTime = p.Time
+			}
+		}
+
+		stateKey := p.State
+		if stateKey == "" {
+			stateKey = "NULL"
+		}
+		if stateMap[stateKey] == nil {
+			g := ProcesslistGroup{Key: stateKey}
+			stateMap[stateKey] = &g
+			summary.ByState.Groups = append(summary.ByState.Groups, *stateMap[stateKey])
+		}
+		stateMap[stateKey].Count++
+		if p.Command != "Sleep" {
+			stateMap[stateKey].Working++
+			stateMap[stateKey].SumTime += p.Time
+			if p.Time > stateMap[stateKey].MaxTime {
+				stateMap[stateKey].MaxTime = p.Time
+			}
+		}
+	}
+
+	info.ProcesslistSummary = summary
+	return nil
+}
+
 // Collect 执行完整的 MySQL 信息采集
 func (c *MySQLCollector) Collect(ctx context.Context) (*MySQLInfo, error) {
 	l.Logger.Infof("start collecting MySQL info")
@@ -74,6 +261,7 @@ func (c *MySQLCollector) Collect(ctx context.Context) (*MySQLInfo, error) {
 
 	info := &MySQLInfo{
 		Timestamp: time.Now(),
+		Timezone:  time.Now().Format("MST"),
 	}
 
 	var errs []error
@@ -123,6 +311,10 @@ func (c *MySQLCollector) Collect(ctx context.Context) (*MySQLInfo, error) {
 		if err := c.collectProcessList(ctx, info); err != nil {
 			errs = append(errs, err)
 		}
+		// Collect processlist summary (aggregated)
+		if err := c.collectProcesslistSummary(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
 	}
 
 	// Collect users (if enabled)
@@ -156,6 +348,47 @@ func (c *MySQLCollector) Collect(ctx context.Context) (*MySQLInfo, error) {
 	// Collect NDB status (if enabled)
 	if c.cfg.CollectNDB {
 		if err := c.collectNDB(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// Collect table cache (if enabled)
+	if c.cfg.CollectTableCache {
+		if err := c.collectTableCache(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// Collect MyISAM info (if enabled)
+	if c.cfg.CollectMyISAM {
+		if err := c.collectMyISAM(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// Collect security info (if enabled)
+	if c.cfg.CollectSecurity {
+		if err := c.collectSecurity(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	// Collect schema stats (if enabled)
+	if c.cfg.CollectSchema {
+		if err := c.collectSchema(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+		if err := c.collectEngineTableCounts(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+		if err := c.collectIndexTypeCounts(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+		if err := c.collectColumnTypeCounts(ctx, info); err != nil {
+			errs = append(errs, err)
+		}
+		// Collect noteworthy technologies
+		if err := c.collectNoteworthyTech(ctx, info); err != nil {
 			errs = append(errs, err)
 		}
 	}

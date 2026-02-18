@@ -15,7 +15,7 @@ go build -o bin/summary-mysql ./main.go
 ## Commands
 
 - `version`: Print build and version info
-- `summary`: Get MySQL summary report (variables, status, databases, plugins, engines, process list, users, replication, binlog, InnoDB status, QPS/TPS)
+- `summary`: Get MySQL summary report (variables, status, databases, plugins, engines, process list, users, replication, binlog, InnoDB status, QPS/TPS, schema stats, table cache, security, noteworthy technologies)
 - `mcp`: Start MCP server (supports stdio, SSE, HTTP transports)
 
 ## MCP Server
@@ -90,7 +90,12 @@ The `summary` command collects MySQL information by executing read-only SQL quer
 4. **Replication**: `SHOW MASTER STATUS`, `SHOW SLAVE STATUS`, `SHOW REPLICA STATUS`
 5. **Binlog**: `SHOW MASTER LOGS`, `SHOW BINARY LOGS`
 6. **InnoDB**: `SHOW ENGINE INNODB STATUS`
-7. **Snapshot** (optional): Two consecutive `SHOW GLOBAL STATUS` queries 10 seconds apart to calculate QPS/TPS
+7. **Schema Stats**: Query `information_schema` for tables, views, engines, indexes, columns
+8. **Table Cache**: `table_open_cache` and `Open_tables` status
+9. **Security**: Query `mysql.user` for user counts and password status
+10. **Noteworthy Tech**: Detect FullText, spatial types, foreign keys, partitioning, compression, SSL, etc.
+11. **Processlist Summary**: Aggregate processlist by Command/User/Host/DB/State
+12. **Snapshot** (optional): Two consecutive `SHOW GLOBAL STATUS` queries 10 seconds apart to calculate QPS/TPS
 
 All queries are read-only and use `information_schema` or `performance_schema` as needed.
 
