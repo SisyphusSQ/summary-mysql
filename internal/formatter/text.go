@@ -8,6 +8,38 @@ import (
 	"github.com/SisyphusSQ/summary-mysql/internal/collector"
 )
 
+func formatDuration(seconds uint64) string {
+	d := time.Duration(seconds) * time.Second
+	days := int(d.Hours() / 24)
+	hours := int(d.Hours()) % 24
+	minutes := int(d.Minutes()) % 60
+	secs := int(d.Seconds()) % 60
+
+	if days > 0 {
+		return fmt.Sprintf("%dd %dh %dm %ds", days, hours, minutes, secs)
+	}
+	if hours > 0 {
+		return fmt.Sprintf("%dh %dm %ds", hours, minutes, secs)
+	}
+	if minutes > 0 {
+		return fmt.Sprintf("%dm %ds", minutes, secs)
+	}
+	return fmt.Sprintf("%ds", secs)
+}
+
+func formatBytes(bytes uint64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	div, exp := uint64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.2f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
+}
+
 // TextFormatter 文本格式化器
 type TextFormatter struct{}
 
@@ -43,7 +75,7 @@ func (f *TextFormatter) Format(info *collector.MySQLInfo) (string, error) {
 		sb.WriteString("-" + strings.Repeat("-", 40) + "\n")
 		sb.WriteString("Run Statistics (QPS/TPS calculated from 10s snapshot)\n")
 		sb.WriteString("-" + strings.Repeat("-", 40) + "\n")
-		sb.WriteString(fmt.Sprintf("Uptime: %d seconds\n", info.RunStats.Uptime))
+		sb.WriteString(fmt.Sprintf("Uptime: %s\n", formatDuration(info.RunStats.Uptime)))
 		sb.WriteString(fmt.Sprintf("QPS: %.2f\n", info.RunStats.QPS))
 		sb.WriteString(fmt.Sprintf("TPS: %.2f\n", info.RunStats.TPS))
 		sb.WriteString(fmt.Sprintf("Questions: %d\n", info.RunStats.Questions))
@@ -53,8 +85,8 @@ func (f *TextFormatter) Format(info *collector.MySQLInfo) (string, error) {
 		sb.WriteString(fmt.Sprintf("Com_update: %d\n", info.RunStats.ComUpdate))
 		sb.WriteString(fmt.Sprintf("Com_delete: %d\n", info.RunStats.ComDelete))
 		sb.WriteString(fmt.Sprintf("Com_commit: %d\n", info.RunStats.ComCommit))
-		sb.WriteString(fmt.Sprintf("Bytes received: %d\n", info.RunStats.BytesReceived))
-		sb.WriteString(fmt.Sprintf("Bytes sent: %d\n", info.RunStats.BytesSent))
+		sb.WriteString(fmt.Sprintf("Bytes received: %s\n", formatBytes(info.RunStats.BytesReceived)))
+		sb.WriteString(fmt.Sprintf("Bytes sent: %s\n", formatBytes(info.RunStats.BytesSent)))
 		sb.WriteString("\n")
 
 		// Threads
@@ -159,12 +191,12 @@ func (f *TextFormatter) Format(info *collector.MySQLInfo) (string, error) {
 		sb.WriteString("Binary Logging\n")
 		sb.WriteString("-" + strings.Repeat("-", 40) + "\n")
 		sb.WriteString(fmt.Sprintf("Format: %s\n", info.Binlog.BinlogFormat))
-		sb.WriteString(fmt.Sprintf("Max Size: %d bytes\n", info.Binlog.MaxBinlogSize))
+		sb.WriteString(fmt.Sprintf("Max Size: %s\n", formatBytes(info.Binlog.MaxBinlogSize)))
 		sb.WriteString(fmt.Sprintf("Sync Binlog: %d\n", info.Binlog.SyncBinlog))
 		if len(info.Binlog.BinlogFiles) > 0 {
 			sb.WriteString("Binlog Files:\n")
 			for _, f := range info.Binlog.BinlogFiles {
-				sb.WriteString(fmt.Sprintf("  - %s (%d bytes)\n", f.FileName, f.FileSize))
+				sb.WriteString(fmt.Sprintf("  - %s (%s)\n", f.FileName, formatBytes(f.FileSize)))
 			}
 		}
 		sb.WriteString("\n")

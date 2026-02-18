@@ -71,7 +71,7 @@ summary-mysql mcp --config mcp.json
 summary-mysql summary
 
 # Connect to remote MySQL
-summary-mysql summary -h 192.168.1.100 -P 3306 -u root -p
+summary-mysql summary -t 192.168.1.100 -P 3306 -u root -p
 
 # Get text output instead of JSON
 summary-mysql summary --format text
@@ -79,6 +79,36 @@ summary-mysql summary --format text
 # Skip snapshot (faster, no QPS/TPS)
 summary-mysql summary --no-snapshot
 ```
+
+### How It Works
+
+The `summary` command collects MySQL information by executing read-only SQL queries:
+
+1. **Basic Info**: `SELECT VERSION()`, `SHOW VARIABLES`, `SHOW STATUS`
+2. **Object Lists**: `SHOW DATABASES`, `SHOW PLUGINS`, `SHOW ENGINES`
+3. **Process List**: `SHOW FULL PROCESSLIST`
+4. **Replication**: `SHOW MASTER STATUS`, `SHOW SLAVE STATUS`, `SHOW REPLICA STATUS`
+5. **Binlog**: `SHOW MASTER LOGS`, `SHOW BINARY LOGS`
+6. **InnoDB**: `SHOW ENGINE INNODB STATUS`
+7. **Snapshot** (optional): Two consecutive `SHOW GLOBAL STATUS` queries 10 seconds apart to calculate QPS/TPS
+
+All queries are read-only and use `information_schema` or `performance_schema` as needed.
+
+### Database Risks
+
+| Risk | Level | Mitigation |
+|------|-------|------------|
+| Connection overload | Low | Uses single connection with 30s timeout |
+| Query load | Low | Only executes lightweight `SHOW` and `SELECT` queries |
+| Sensitive data exposure | Medium | Avoids exposing password hashes, but results may contain sensitive config; handle output carefully |
+| Long-running queries | Low | Processlist query may hang on huge connection count; limited to first 20 threads in output |
+| Snapshot latency | Low | Adds 10s delay when `--no-snapshot` is not set |
+
+**Recommendations**:
+- Use `--no-snapshot` for production systems under heavy load
+- Run during maintenance windows or low-traffic periods
+- Review output before sharing (contains server configuration)
+- Use dedicated read-only MySQL user if possible
 
 ## Included Utilities
 

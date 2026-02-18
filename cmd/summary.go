@@ -37,7 +37,7 @@ var summaryCmd = &cobra.Command{
   summary-mysql summary
 
   # Connect to remote MySQL
-  summary-mysql summary -h 192.168.1.100 -P 3306 -u root -p
+  summary-mysql summary -t 192.168.1.100 -P 3306 -u root -p
 
   # Get text output instead of JSON
   summary-mysql summary --format text
@@ -48,7 +48,7 @@ var summaryCmd = &cobra.Command{
 }
 
 func init() {
-	summaryCmd.Flags().StringVar(&summaryHost, "host", "localhost",
+	summaryCmd.Flags().StringVarP(&summaryHost, "host", "t", "localhost",
 		"MySQL host")
 	summaryCmd.Flags().IntVarP(&summaryPort, "port", "P", 3306,
 		"MySQL port")

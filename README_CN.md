@@ -71,7 +71,7 @@ summary-mysql mcp --config mcp.json
 summary-mysql summary
 
 # 连接远程 MySQL
-summary-mysql summary -h 192.168.1.100 -P 3306 -u root -p
+summary-mysql summary -t 192.168.1.100 -P 3306 -u root -p
 
 # 输出文本格式而非 JSON
 summary-mysql summary --format text
@@ -79,6 +79,36 @@ summary-mysql summary --format text
 # 跳过快照（更快，无 QPS/TPS）
 summary-mysql summary --no-snapshot
 ```
+
+### 工作原理
+
+`summary` 命令通过执行只读 SQL 查询来收集 MySQL 信息：
+
+1. **基础信息**: `SELECT VERSION()`, `SHOW VARIABLES`, `SHOW STATUS`
+2. **对象列表**: `SHOW DATABASES`, `SHOW PLUGINS`, `SHOW ENGINES`
+3. **进程列表**: `SHOW FULL PROCESSLIST`
+4. **复制状态**: `SHOW MASTER STATUS`, `SHOW SLAVE STATUS`, `SHOW REPLICA STATUS`
+5. **Binlog**: `SHOW MASTER LOGS`, `SHOW BINARY LOGS`
+6. **InnoDB**: `SHOW ENGINE INNODB STATUS`
+7. **快照**（可选）: 连续两次 `SHOW GLOBAL STATUS` 查询，间隔 10 秒，用于计算 QPS/TPS
+
+所有查询均为只读，使用 `information_schema` 或 `performance_schema`。
+
+### 数据库风险
+
+| 风险 | 级别 | 缓解措施 |
+|------|------|----------|
+| 连接过载 | 低 | 单连接 + 30 秒超时 |
+| 查询负载 | 低 | 仅执行轻量级 `SHOW` 和 `SELECT` 查询 |
+| 敏感数据泄露 | 中 | 不暴露密码哈希，但结果可能包含敏感配置；请妥善处理输出 |
+| 长查询 | 低 | 进程列表查询在大量连接时可能卡住；输出限制为前 20 个线程 |
+| 快照延迟 | 低 | 未设置 `--no-snapshot` 时会增加 10 秒延迟 |
+
+**建议**:
+- 生产环境高负载时使用 `--no-snapshot`
+- 在维护窗口或低峰期运行
+- 分享前检查输出（包含服务器配置）
+- 尽可能使用只读 MySQL 用户
 
 ## 内置工具模块
 
