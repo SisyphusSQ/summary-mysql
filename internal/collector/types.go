@@ -11,9 +11,8 @@ type MySQLInfo struct {
 	Timezone  string    `json:"timezone"`
 
 	// Basic Info
-	Version     string `json:"version"`
-	VersionComp string `json:"version_compile_os"`
-	HostInfo    string `json:"host_info"`
+	Version  string `json:"version"`
+	HostInfo string `json:"host_info"`
 
 	// Run Stats (from second snapshot for QPS/TPS calculation)
 	RunStats *RunStats `json:"run_stats,omitempty"`
@@ -52,12 +51,6 @@ type MySQLInfo struct {
 	// NDB Status
 	NDB *NDBInfo `json:"ndb,omitempty"`
 
-	// Connections
-	ConnectionStats *ConnectionStats `json:"connection_stats,omitempty"`
-
-	// Query Cache (deprecated in 8.0)
-	QueryCache *QueryCacheInfo `json:"query_cache,omitempty"`
-
 	// Table Cache
 	TableCache *TableCacheInfo `json:"table_cache,omitempty"`
 
@@ -75,12 +68,6 @@ type MySQLInfo struct {
 
 	// Noteworthy Technologies
 	NoteworthyTech *NoteworthyTech `json:"noteworthy_tech,omitempty"`
-
-	// Status Counters (per day, per second, last 10 secs)
-	StatusCounters *StatusCounters `json:"status_counters,omitempty"`
-
-	// Config File
-	ConfigFile *ConfigFileInfo `json:"config_file,omitempty"`
 }
 
 // RunStats 运行统计 (从两次快照计算)
@@ -219,7 +206,6 @@ type UserStat struct {
 	PasswordLifetime     *uint16   `json:"password_lifetime"`
 	AccountLocked        bool      `json:"account_locked"`
 	AccountLockedTime    time.Time `json:"account_locked_time"`
-	CreateLoginPriv      bool      `json:"create_login_priv"`
 }
 
 // ReplicationInfo 主从复制信息
@@ -351,35 +337,6 @@ type NDBNodeStatus struct {
 	BuildID    uint32 `json:"build_id"`
 }
 
-// ConnectionStats 连接统计
-type ConnectionStats struct {
-	MaxUsedConnections     uint64            `json:"max_used_connections"`
-	MaxUsedConnectionsTime time.Time         `json:"max_used_connections_time"`
-	AbortedConnects        uint64            `json:"aborted_connects"`
-	AbortedClients         uint64            `json:"aborted_clients"`
-	ThreadsCached          uint64            `json:"threads_cached"`
-	ThreadsConnected       uint64            `json:"threads_connected"`
-	ThreadsCreated         uint64            `json:"threads_created"`
-	ThreadsRunning         uint64            `json:"threads_running"`
-	ConnectionErrors       map[string]uint64 `json:"connection_errors"`
-}
-
-// QueryCacheInfo 查询缓存信息 (MySQL 5.7 及之前)
-type QueryCacheInfo struct {
-	QueryCacheType        uint32  `json:"query_cache_type"`
-	QueryCacheSize        uint64  `json:"query_cache_size"`
-	QueryCacheLimit       uint64  `json:"query_cache_limit"`
-	QueryCacheMinResUnit  uint64  `json:"query_cache_min_res_unit"`
-	QueryCacheTotalBlocks uint64  `json:"query_cache_total_blocks"`
-	QueryCacheFreeBlocks  uint64  `json:"query_cache_free_blocks"`
-	QueryCacheUsedBlocks  uint64  `json:"query_cache_used_blocks"`
-	QueryCacheHits        uint64  `json:"query_cache_hits"`
-	QueryCacheInserts     uint64  `json:"query_cache_inserts"`
-	QueryCacheNotCached   uint64  `json:"query_cache_not_cached"`
-	QueryCachePrunes      uint64  `json:"query_cache_prunes"`
-	HitToInsertRatio      float64 `json:"hit_to_insert_ratio"`
-}
-
 // TableCacheInfo 表缓存信息
 type TableCacheInfo struct {
 	Size  uint64  `json:"size"`  // table_cache size
@@ -459,7 +416,7 @@ type ProcesslistSummary struct {
 
 // ProcesslistByGroup 按组统计进程列表
 type ProcesslistByGroup struct {
-	Groups []ProcesslistGroup `json:"groups"`
+	Groups []*ProcesslistGroup `json:"groups"`
 }
 
 // ProcesslistGroup 进程组
@@ -484,14 +441,6 @@ type StatusCounter struct {
 	Last10Secs float64 `json:"last_10_secs"`
 }
 
-// ConfigFileInfo 配置文件信息
-type ConfigFileInfo struct {
-	FilePath     string            `json:"file_path"`
-	HasMySQL     bool              `json:"has_mysql"`
-	MySQLConfig  map[string]string `json:"mysql_config"`
-	ClientConfig map[string]string `json:"client_config"`
-}
-
 // Config 采集配置
 type Config struct {
 	CollectVariables   bool   `mapstructure:"variables"`
@@ -510,7 +459,6 @@ type Config struct {
 	CollectSecurity    bool   `mapstructure:"security"`
 	CollectTableCache  bool   `mapstructure:"table_cache"`
 	CollectMyISAM      bool   `mapstructure:"myisam"`
-	CollectConfigFile  bool   `mapstructure:"config_file"`
 	AllDatabases       bool   `mapstructure:"all_databases"`
 	Databases          string `mapstructure:"databases_filter"`
 }
@@ -534,7 +482,6 @@ func DefaultConfig() *Config {
 		CollectSecurity:    true,
 		CollectTableCache:  true,
 		CollectMyISAM:      true,
-		CollectConfigFile:  true,
 	}
 }
 

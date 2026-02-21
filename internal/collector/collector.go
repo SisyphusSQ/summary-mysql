@@ -154,11 +154,11 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 	}
 
 	summary := &ProcesslistSummary{
-		ByCommand: ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
-		ByUser:    ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
-		ByHost:    ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
-		ByDB:      ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
-		ByState:   ProcesslistByGroup{Groups: make([]ProcesslistGroup, 0)},
+		ByCommand: ProcesslistByGroup{Groups: make([]*ProcesslistGroup, 0)},
+		ByUser:    ProcesslistByGroup{Groups: make([]*ProcesslistGroup, 0)},
+		ByHost:    ProcesslistByGroup{Groups: make([]*ProcesslistGroup, 0)},
+		ByDB:      ProcesslistByGroup{Groups: make([]*ProcesslistGroup, 0)},
+		ByState:   ProcesslistByGroup{Groups: make([]*ProcesslistGroup, 0)},
 	}
 
 	commandMap := make(map[string]*ProcesslistGroup)
@@ -171,7 +171,7 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 		if commandMap[p.Command] == nil {
 			g := ProcesslistGroup{Key: p.Command}
 			commandMap[p.Command] = &g
-			summary.ByCommand.Groups = append(summary.ByCommand.Groups, *commandMap[p.Command])
+			summary.ByCommand.Groups = append(summary.ByCommand.Groups, commandMap[p.Command])
 		}
 		commandMap[p.Command].Count++
 		if p.Command != "Sleep" {
@@ -185,7 +185,7 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 		if userMap[p.User] == nil {
 			g := ProcesslistGroup{Key: p.User}
 			userMap[p.User] = &g
-			summary.ByUser.Groups = append(summary.ByUser.Groups, *userMap[p.User])
+			summary.ByUser.Groups = append(summary.ByUser.Groups, userMap[p.User])
 		}
 		userMap[p.User].Count++
 		if p.Command != "Sleep" {
@@ -199,7 +199,7 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 		if hostMap[p.Host] == nil {
 			g := ProcesslistGroup{Key: p.Host}
 			hostMap[p.Host] = &g
-			summary.ByHost.Groups = append(summary.ByHost.Groups, *hostMap[p.Host])
+			summary.ByHost.Groups = append(summary.ByHost.Groups, hostMap[p.Host])
 		}
 		hostMap[p.Host].Count++
 		if p.Command != "Sleep" {
@@ -217,7 +217,7 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 		if dbMap[dbKey] == nil {
 			g := ProcesslistGroup{Key: dbKey}
 			dbMap[dbKey] = &g
-			summary.ByDB.Groups = append(summary.ByDB.Groups, *dbMap[dbKey])
+			summary.ByDB.Groups = append(summary.ByDB.Groups, dbMap[dbKey])
 		}
 		dbMap[dbKey].Count++
 		if p.Command != "Sleep" {
@@ -235,7 +235,7 @@ func (c *MySQLCollector) collectProcesslistSummary(ctx context.Context, info *My
 		if stateMap[stateKey] == nil {
 			g := ProcesslistGroup{Key: stateKey}
 			stateMap[stateKey] = &g
-			summary.ByState.Groups = append(summary.ByState.Groups, *stateMap[stateKey])
+			summary.ByState.Groups = append(summary.ByState.Groups, stateMap[stateKey])
 		}
 		stateMap[stateKey].Count++
 		if p.Command != "Sleep" {
@@ -647,8 +647,9 @@ func (c *MySQLCollector) collectInnoDB(ctx context.Context, info *MySQLInfo) err
 
 		if v, ok := statusMap["Innodb_buffer_pool_bytes_data"]; ok {
 			if val, err := strconv.ParseUint(v, 10, 64); err == nil {
-				// This is approximate buffer pool usage
-				_ = val
+				innodb.BufferPool = &InnoDBBufferPool{
+					PagesData: val,
+				}
 			}
 		}
 

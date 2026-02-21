@@ -113,6 +113,3 @@ func runSummary(cmd *cobra.Command, args []string) error {
 	fmt.Println(output)
 	return nil
 }
-
-func initSummary() {
-}

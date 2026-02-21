@@ -72,9 +72,6 @@ func TestDefaultConfig(t *testing.T) {
 	if !cfg.CollectMyISAM {
 		t.Error("CollectMyISAM should be true by default")
 	}
-	if !cfg.CollectConfigFile {
-		t.Error("CollectConfigFile should be true by default")
-	}
 }
 
 func TestTableCacheInfo(t *testing.T) {
@@ -313,13 +310,13 @@ func TestNoteworthyTech(t *testing.T) {
 func TestProcesslistSummary(t *testing.T) {
 	summary := &ProcesslistSummary{
 		ByCommand: ProcesslistByGroup{
-			Groups: []ProcesslistGroup{
+			Groups: []*ProcesslistGroup{
 				{Key: "Query", Count: 5, Working: 3, SumTime: 100, MaxTime: 50},
 				{Key: "Sleep", Count: 10, Working: 0, SumTime: 0, MaxTime: 0},
 			},
 		},
 		ByUser: ProcesslistByGroup{
-			Groups: []ProcesslistGroup{
+			Groups: []*ProcesslistGroup{
 				{Key: "root", Count: 3, Working: 2, SumTime: 80, MaxTime: 40},
 			},
 		},
@@ -432,7 +429,6 @@ func TestConfigWithNewFields(t *testing.T) {
 		CollectSecurity:    true,
 		CollectTableCache:  true,
 		CollectMyISAM:      true,
-		CollectConfigFile:  true,
 		AllDatabases:       true,
 		Databases:          "mysql,testdb,app_db",
 	}

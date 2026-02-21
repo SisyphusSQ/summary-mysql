@@ -37,7 +37,7 @@ func (e *mockError) Error() string {
 }
 
 func TestGetStringArg(t *testing.T) {
-	args := map[string]interface{}{
+	args := map[string]any{
 		"host":  "localhost",
 		"port":  float64(3306),
 		"empty": "",
@@ -65,7 +65,7 @@ func TestGetStringArg(t *testing.T) {
 }
 
 func TestGetFloat64Arg(t *testing.T) {
-	args := map[string]interface{}{
+	args := map[string]any{
 		"port": float64(3306),
 	}
 
@@ -90,7 +90,7 @@ func TestGetFloat64Arg(t *testing.T) {
 }
 
 func TestGetBoolArg(t *testing.T) {
-	args := map[string]interface{}{
+	args := map[string]any{
 		"enabled": true,
 	}
 

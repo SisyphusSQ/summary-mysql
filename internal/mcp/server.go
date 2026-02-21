@@ -110,7 +110,7 @@ func ServeHTTP(name, version, host string, port int) error {
 }
 
 // ServeAll starts all MCP transports.
-func ServeAll(name, version, host string, stdio, sse, http bool) error {
+func ServeAll(name, version, host string, stdio bool, ssePort, httpPort int) error {
 	s := NewServer(name, version)
 
 	errChan := make(chan error, 3)
@@ -125,9 +125,9 @@ func ServeAll(name, version, host string, stdio, sse, http bool) error {
 		}()
 	}
 
-	if sse {
+	if ssePort > 0 {
 		go func() {
-			addr := fmt.Sprintf("%s:%d", host, 8080)
+			addr := fmt.Sprintf("%s:%d", host, ssePort)
 			sseServer := server.NewSSEServer(s)
 			fmt.Printf("MCP SSE server started on http://%s/mcp\n", addr)
 			if err := sseServer.Start(addr); err != nil {
@@ -136,9 +136,9 @@ func ServeAll(name, version, host string, stdio, sse, http bool) error {
 		}()
 	}
 
-	if http {
+	if httpPort > 0 {
 		go func() {
-			addr := fmt.Sprintf("%s:%d", host, 8081)
+			addr := fmt.Sprintf("%s:%d", host, httpPort)
 			httpServer := server.NewStreamableHTTPServer(s)
 			fmt.Printf("MCP HTTP server started on http://%s/mcp\n", addr)
 			if err := httpServer.Start(addr); err != nil {

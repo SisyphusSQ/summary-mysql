@@ -1,3 +1,18 @@
+## v0.2.1(20260221)
+#### security:
+1. 修复安全问题：MCP handler 错误信息脱敏，防止内部错误信息（数据库路径、用户名等）泄露
+2. 修复安全问题：UserStat.Password 字段添加 json:"-" 标签，避免密码哈希序列化到 JSON 输出
+3. 新增输入验证：port 范围校验（1-65535）、format 值校验（json/text）
+
+#### bugFix:
+1. 修复 Context 取消不生效问题：snapshot 等待改用 select + ctx.Done() 支持用户取消请求
+2. 修复解析错误被静默忽略问题：新增 parseUintSafe 函数统一处理字符串到 uint64 的安全转换
+
+#### test:
+1. 新增 collector_test.go：parseUintSafe、DSN、DefaultConfig 及各类结构体测试
+2. 新增 formatter_test.go：NewFormatter、JSONFormatter、TextFormatter 测试
+3. 新增 mysql_test.go：sanitizeError、getStringArg、getFloat64Arg、getBoolArg、matchesPattern 测试
+
 ## v0.2.0(20260218)
 #### feature:
 1. 新增 Schema 统计功能：数据库表/视图数量、按存储引擎统计表数量、按索引类型统计（BTREE/HASH/FULLTEXT）、按列类型统计

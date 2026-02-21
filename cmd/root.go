@@ -94,7 +94,6 @@ func shouldForceStderr(cmd *cobra.Command) bool {
 func initAll() {
 	initVersion()
 	initMCP()
-	initSummary()
 }
 
 func Execute() {

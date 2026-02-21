@@ -22,3 +22,5 @@ go.work.sum
 .idea/
 .vscode/
 .sisyphus/
+.opencode/
+thoughts/

@@ -82,7 +82,7 @@ func runMCP(cmd *cobra.Command, args []string) error {
 
 	case "all":
 		l.Logger.Infof("starting all mcp transports")
-		return mcpserver.ServeAll(vars.AppName, vars.AppName, mcpHost, true, true, true)
+		return mcpserver.ServeAll(vars.AppName, vars.AppVersion, mcpHost, true, mcpPort, mcpPort)
 
 	default:
 		return fmt.Errorf("unknown transport: %s (use: stdio, sse, http, all)", mcpTransport)
@@ -98,7 +98,15 @@ func runMCPWithConfig(configPath string) error {
 	l.Logger.Infof("loaded config from %s", configPath)
 
 	if cfg.Transport == "all" {
-		return mcpserver.ServeAll(cfg.Name, cfg.Version, cfg.Host, cfg.EnableStdio, cfg.EnableSSE, cfg.EnableHTTP)
+		ssePort := 0
+		httpPort := 0
+		if cfg.EnableSSE {
+			ssePort = cfg.Port
+		}
+		if cfg.EnableHTTP {
+			httpPort = cfg.Port
+		}
+		return mcpserver.ServeAll(cfg.Name, cfg.Version, cfg.Host, cfg.EnableStdio, ssePort, httpPort)
 	}
 
 	switch mcpserver.Transport(cfg.Transport) {

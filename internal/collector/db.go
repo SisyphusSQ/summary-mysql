@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"regexp"
+	"strconv"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -12,7 +14,65 @@ import (
 // DB MySQL 数据库连接封装
 type DB struct {
 	*sql.DB
-	cfg *DBConfig
+	cfg     *DBConfig
+	version string
+	major   int
+	minor   int
+	patch   int
+}
+
+var versionRegex = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)`)
+
+func parseMySQLVersion(version string) (int, int, int, error) {
+	matches := versionRegex.FindStringSubmatch(version)
+	if len(matches) < 4 {
+		return 0, 0, 0, fmt.Errorf("invalid version format: %s", version)
+	}
+	major, err := strconv.Atoi(matches[1])
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("parse major version: %w", err)
+	}
+	minor, err := strconv.Atoi(matches[2])
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("parse minor version: %w", err)
+	}
+	patch, err := strconv.Atoi(matches[3])
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("parse patch version: %w", err)
+	}
+	return major, minor, patch, nil
+}
+
+// IsVersionAtLeast checks if current MySQL version is at least major.minor
+func (db *DB) IsVersionAtLeast(major, minor int) bool {
+	if db.major > major {
+		return true
+	}
+	if db.major == major && db.minor >= minor {
+		return true
+	}
+	return false
+}
+
+// IsVersionAtLeastPatch checks if current MySQL version is at least major.minor.patch
+func (db *DB) IsVersionAtLeastPatch(major, minor, patch int) bool {
+	if db.major > major {
+		return true
+	}
+	if db.major == major {
+		if db.minor > minor {
+			return true
+		}
+		if db.minor == minor && db.patch >= patch {
+			return true
+		}
+	}
+	return false
+}
+
+// Version returns the raw version string
+func (db *DB) Version() string {
+	return db.version
 }
 
 // NewDB 创建数据库连接
@@ -49,9 +109,23 @@ func NewDB(cfg *DBConfig) (*DB, error) {
 		return nil, fmt.Errorf("ping mysql: %w", err)
 	}
 
+	var version string
+	if err := db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+		return nil, fmt.Errorf("get version: %w", err)
+	}
+
+	major, minor, patch, err := parseMySQLVersion(version)
+	if err != nil {
+		return nil, fmt.Errorf("parse version: %w", err)
+	}
+
 	return &DB{
-		DB:  db,
-		cfg: cfg,
+		DB:      db,
+		cfg:     cfg,
+		version: version,
+		major:   major,
+		minor:   minor,
+		patch:   patch,
 	}, nil
 }
 
@@ -80,26 +154,40 @@ func NewDBWithDSN(dsn string, timeout time.Duration) (*DB, error) {
 		return nil, fmt.Errorf("ping mysql: %w", err)
 	}
 
+	var version string
+	if err := db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+		return nil, fmt.Errorf("get version: %w", err)
+	}
+
+	major, minor, patch, err := parseMySQLVersion(version)
+	if err != nil {
+		return nil, fmt.Errorf("parse version: %w", err)
+	}
+
 	return &DB{
 		DB: db,
 		cfg: &DBConfig{
 			Timeout: timeout,
 		},
+		version: version,
+		major:   major,
+		minor:   minor,
+		patch:   patch,
 	}, nil
 }
 
 // QueryRow 执行单行查询
-func (db *DB) QueryRow(ctx context.Context, query string, args ...interface{}) *sql.Row {
+func (db *DB) QueryRow(ctx context.Context, query string, args ...any) *sql.Row {
 	return db.DB.QueryRowContext(ctx, query, args...)
 }
 
 // Query 执行多行查询
-func (db *DB) Query(ctx context.Context, query string, args ...interface{}) (*sql.Rows, error) {
+func (db *DB) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
 	return db.DB.QueryContext(ctx, query, args...)
 }
 
 // Exec 执行语句
-func (db *DB) Exec(ctx context.Context, query string, args ...interface{}) (sql.Result, error) {
+func (db *DB) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	return db.DB.ExecContext(ctx, query, args...)
 }
 
@@ -209,7 +297,7 @@ func (db *DB) ShowPlugins(ctx context.Context) ([]*PluginInfo, error) {
 	var plugins []*PluginInfo
 	for rows.Next() {
 		p := &PluginInfo{}
-		var loadVersion interface{}
+		var loadVersion any
 		if err := rows.Scan(
 			&p.Name,
 			&p.Version,
@@ -244,7 +332,7 @@ func (db *DB) ShowEngines(ctx context.Context) ([]*EngineInfo, error) {
 	var engines []*EngineInfo
 	for rows.Next() {
 		e := &EngineInfo{}
-		var support interface{}
+		var support any
 		if err := rows.Scan(
 			&e.Name,
 			&support,
@@ -276,7 +364,7 @@ func (db *DB) ShowProcessList(ctx context.Context) ([]*ProcessInfo, error) {
 	var processes []*ProcessInfo
 	for rows.Next() {
 		p := &ProcessInfo{}
-		var info interface{}
+		var info any
 		if err := rows.Scan(
 			&p.ID,
 			&p.User,
@@ -298,9 +386,12 @@ func (db *DB) ShowProcessList(ctx context.Context) ([]*ProcessInfo, error) {
 	return processes, rows.Err()
 }
 
-// ShowSlaveStatus 执行 SHOW SLAVE STATUS
-func (db *DB) ShowSlaveStatus(ctx context.Context) ([]map[string]interface{}, error) {
-	rows, err := db.Query(ctx, "SHOW SLAVE STATUS")
+func (db *DB) ShowSlaveStatus(ctx context.Context) ([]map[string]any, error) {
+	query := "SHOW SLAVE STATUS"
+	if db.IsVersionAtLeastPatch(8, 0, 22) {
+		query = "SHOW REPLICA STATUS"
+	}
+	rows, err := db.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -312,11 +403,11 @@ func (db *DB) ShowSlaveStatus(ctx context.Context) ([]map[string]interface{}, er
 		return nil, err
 	}
 
-	var results []map[string]interface{}
+	var results []map[string]any
 	for rows.Next() {
-		// Create a slice of interface{} with same length as columns
-		values := make([]interface{}, len(columns))
-		valuePtrs := make([]interface{}, len(columns))
+		// Create a slice of any with same length as columns
+		values := make([]any, len(columns))
+		valuePtrs := make([]any, len(columns))
 		for i := range values {
 			valuePtrs[i] = &values[i]
 		}
@@ -325,7 +416,7 @@ func (db *DB) ShowSlaveStatus(ctx context.Context) ([]map[string]interface{}, er
 			return nil, err
 		}
 
-		row := make(map[string]interface{})
+		row := make(map[string]any)
 		for i, col := range columns {
 			row[col] = values[i]
 		}
@@ -336,7 +427,7 @@ func (db *DB) ShowSlaveStatus(ctx context.Context) ([]map[string]interface{}, er
 }
 
 // ShowMasterStatus 执行 SHOW MASTER STATUS
-func (db *DB) ShowMasterStatus(ctx context.Context) (map[string]interface{}, error) {
+func (db *DB) ShowMasterStatus(ctx context.Context) (map[string]any, error) {
 	rows, err := db.Query(ctx, "SHOW MASTER STATUS")
 	if err != nil {
 		return nil, err
@@ -352,8 +443,8 @@ func (db *DB) ShowMasterStatus(ctx context.Context) (map[string]interface{}, err
 		return nil, nil // No master status (not a master)
 	}
 
-	values := make([]interface{}, len(columns))
-	valuePtrs := make([]interface{}, len(columns))
+	values := make([]any, len(columns))
+	valuePtrs := make([]any, len(columns))
 	for i := range values {
 		valuePtrs[i] = &values[i]
 	}
@@ -362,7 +453,7 @@ func (db *DB) ShowMasterStatus(ctx context.Context) (map[string]interface{}, err
 		return nil, err
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	for i, col := range columns {
 		result[col] = values[i]
 	}
@@ -400,7 +491,7 @@ func (db *DB) ShowEngineInnoDBStatus(ctx context.Context) (string, error) {
 
 	if rows.Next() {
 		var engine, status string
-		var info interface{}
+		var info any
 		if err := rows.Scan(&engine, &status, &info, &info); err != nil {
 			return "", err
 		}
@@ -422,7 +513,7 @@ func (db *DB) ShowEngineNDBStatus(ctx context.Context) (string, error) {
 
 	if rows.Next() {
 		var engine, status string
-		var info interface{}
+		var info any
 		if err := rows.Scan(&engine, &status, &info, &info); err != nil {
 			return "", err
 		}
@@ -434,27 +525,24 @@ func (db *DB) ShowEngineNDBStatus(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// SelectFromUser 执行用户查询
 func (db *DB) SelectFromUser(ctx context.Context) ([]*UserStat, error) {
-	rows, err := db.Query(ctx, `
-		SELECT 
-			User, Host, plugin, 
-			Select_priv, Insert_priv, Update_priv, Delete_priv,
-			Create_priv, Drop_priv, Reload_priv, Shutdown_priv,
-			Process_priv, File_priv, Grant_priv, References_priv,
-			Index_priv, Alter_priv, Show_db_priv, Super_priv,
-			Create_tmp_table_priv, Lock_tables_priv, Execute_priv,
-			Repl_slave_priv, Repl_client_priv, Create_view_priv,
-			Show_view_priv, Create_routine_priv, Alter_routine_priv,
-			Create_user_priv, Event_priv, Trigger_priv,
-			Create_tablespace_priv, ssl_type, ssl_cipher,
-			x509_issuer, x509_subject,
-			max_questions, max_updates, max_connections, max_user_connections,
-			plugin, password, password_expired, password_last_changed,
-			password_lifetime, account_locked, account_locked_time,
-			create_login_priv
-		FROM mysql.user
-	`)
+	baseColumns := `User, Host, plugin, 
+		Select_priv, Insert_priv, Update_priv, Delete_priv,
+		Create_priv, Drop_priv, Reload_priv, Shutdown_priv,
+		Process_priv, File_priv, Grant_priv, References_priv,
+		Index_priv, Alter_priv, Show_db_priv, Super_priv,
+		Create_tmp_table_priv, Lock_tables_priv, Execute_priv,
+		Repl_slave_priv, Repl_client_priv, Create_view_priv,
+		Show_view_priv, Create_routine_priv, Alter_routine_priv,
+		Create_user_priv, Event_priv, Trigger_priv,
+		Create_tablespace_priv, ssl_type, ssl_cipher,
+		x509_issuer, x509_subject,
+		max_questions, max_updates, max_connections, max_user_connections,
+		password, password_expired`
+
+	query := "SELECT " + baseColumns + " FROM mysql.user"
+
+	rows, err := db.Query(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -463,9 +551,7 @@ func (db *DB) SelectFromUser(ctx context.Context) ([]*UserStat, error) {
 	var users []*UserStat
 	for rows.Next() {
 		u := &UserStat{}
-		var plugin, password, passwordExpired, accountLocked interface{}
-		var accountLockedTime, passwordLastChanged interface{}
-		var passwordLifetime *uint16
+		var plugin, password, passwordExpired any
 
 		err := rows.Scan(
 			&u.User, &u.Host, &plugin,
@@ -480,9 +566,7 @@ func (db *DB) SelectFromUser(ctx context.Context) ([]*UserStat, error) {
 			&u.CreateTablespacePriv, &u.SSLType, &u.SSLCipher,
 			&u.X509Issuer, &u.X509Subject,
 			&u.MaxQuestions, &u.MaxUpdates, &u.MaxConnections, &u.MaxUserConnections,
-			&plugin, &password, &passwordExpired, &passwordLastChanged,
-			&passwordLifetime, &accountLocked, &accountLockedTime,
-			&u.CreateLoginPriv,
+			&plugin, &password, &passwordExpired,
 		)
 		if err != nil {
 			return nil, err
@@ -501,11 +585,6 @@ func (db *DB) SelectFromUser(ctx context.Context) ([]*UserStat, error) {
 		if passwordExpired != nil {
 			if p, ok := passwordExpired.(string); ok {
 				u.PasswordExpired = p == "Y"
-			}
-		}
-		if accountLocked != nil {
-			if a, ok := accountLocked.(string); ok {
-				u.AccountLocked = a == "Y"
 			}
 		}
 
@@ -754,10 +833,8 @@ func (db *DB) GetMyISAMInfo(ctx context.Context) (*MyISAMInfo, error) {
 	var keyBlocksUnused uint64 = 0
 	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_unused'").Scan(&keyBlocksUnused, &keyBlocksUnused)
 	if err == nil && keyCacheSize > 0 {
-		// Estimate usage percentage (rough approximation)
 		var keyBlocksUsed uint64 = 0
-		db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_used'").Scan(&keyBlocksUsed, &keyBlocksUsed)
-		if keyBlocksUsed > 0 {
+		if err := db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Key_blocks_used'").Scan(&keyBlocksUsed, &keyBlocksUsed); err == nil && keyBlocksUsed > 0 {
 			info.PctUsed = float64(keyBlocksUsed) / float64(keyBlocksUsed+keyBlocksUnused) * 100
 		}
 	}
@@ -820,14 +897,15 @@ func (db *DB) GetNoteworthyTech(ctx context.Context) (*NoteworthyTech, error) {
 		tech.Partitioning = partCount > 0
 	}
 
-	// Check for InnoDB Compression
-	var compCount int
-	err = db.QueryRow(ctx, `
-		SELECT COUNT(*) FROM information_schema.INNODB_TABLESPACES 
-		WHERE ROW_FORMAT = 'Compressed' OR ROW_FORMAT = 'Dynamic'
-	`).Scan(&compCount)
-	if err == nil {
-		tech.InnoDBCompression = compCount > 0
+	if db.IsVersionAtLeast(5, 7) {
+		var compCount int
+		err = db.QueryRow(ctx, `
+			SELECT COUNT(*) FROM information_schema.INNODB_TABLESPACES 
+			WHERE ROW_FORMAT = 'Compressed' OR ROW_FORMAT = 'Dynamic'
+		`).Scan(&compCount)
+		if err == nil {
+			tech.InnoDBCompression = compCount > 0
+		}
 	}
 
 	// Check SSL
@@ -837,11 +915,12 @@ func (db *DB) GetNoteworthyTech(ctx context.Context) (*NoteworthyTech, error) {
 		tech.SSL = haveSSLVal == "YES"
 	}
 
-	// Check Delayed Insert
-	var delayInsert string
-	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'delayed_insert_limit'").Scan(&delayInsert, &delayInsert)
-	if err == nil {
-		tech.DelayedInsert = delayInsert != ""
+	if !db.IsVersionAtLeast(5, 7) {
+		var delayInsert string
+		err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'delayed_insert_limit'").Scan(&delayInsert, &delayInsert)
+		if err == nil {
+			tech.DelayedInsert = delayInsert != ""
+		}
 	}
 
 	// Check XA Support
@@ -851,19 +930,19 @@ func (db *DB) GetNoteworthyTech(ctx context.Context) (*NoteworthyTech, error) {
 		tech.XATransactions = xaVar == "ON"
 	}
 
-	// Check NDB Cluster
 	var ndbVar string
 	err = db.QueryRow(ctx, "SHOW VARIABLES LIKE 'ndb_cluster_connection_pool'").Scan(&ndbVar, &ndbVar)
 	if err == nil {
 		tech.NDBCluster = ndbVar != ""
 	}
 
-	// Check Prepared Statements
-	var prepStmtCount int
-	err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Prepared_statements_count'").Scan(&prepStmtCount, &prepStmtCount)
-	if err == nil {
-		tech.PreparedStatements = prepStmtCount > 0
-		tech.PreparedStatementCount = prepStmtCount
+	if db.IsVersionAtLeast(5, 1) {
+		var prepStmtCount int
+		err = db.QueryRow(ctx, "SHOW GLOBAL STATUS LIKE 'Prepared_statements_count'").Scan(&prepStmtCount, &prepStmtCount)
+		if err == nil {
+			tech.PreparedStatements = prepStmtCount > 0
+			tech.PreparedStatementCount = prepStmtCount
+		}
 	}
 
 	return tech, nil
